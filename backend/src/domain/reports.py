@@ -6,6 +6,7 @@ from math import ceil
 from .backtest import ForecastCheck
 from .smoothing import HoltWinters
 
+MODEL_LABELS = {"holt_winters": "季节平滑", "seasonal_naive": "季节朴素"}
 WEEKDAYS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 
 
@@ -17,20 +18,61 @@ def table(key: str, title: str, labels: dict[str, str], rows: list[dict]) -> dic
     }
 
 
-def handover(dates: list[str], hw: list[float], naive: list[float], limit: int) -> dict:
+def handover(dates: list[str], hw: list[float], naive: list[float], limit: int,
+             choices: list[dict], selected: list[float]) -> dict:
     rows = []
-    for step, (day, forecast, reference) in enumerate(zip(dates, hw, naive), start=1):
-        staging = ceil(round(forecast, 6))
+    choice_by_step = {choice["step"]: choice for choice in choices}
+    for step, (day, forecast, reference, staging_forecast) in enumerate(
+            zip(dates, hw, naive, selected), start=1):
+        choice = choice_by_step[step]
+        staging = ceil(round(staging_forecast, 6))
         shortfall = max(0, staging - limit)
         rows.append({
             "date": day, "weekday": WEEKDAYS[date.fromisoformat(day).weekday()], "step": step,
-            "hw_liters": forecast, "naive_liters": reference, "staging_liters": staging,
-            "limit_liters": limit, "shortfall_liters": shortfall, "action": "需协调" if shortfall else "常规备水",
+            "hw_liters": forecast, "naive_liters": reference,
+            "selected_model": choice["selected_model"],
+            "selected_model_label": MODEL_LABELS[choice["selected_model"]],
+            "selected_liters": staging_forecast,
+            "eligible_pairs": choice["eligible_pairs"], "used_pairs": choice["used_pairs"],
+            "hw_recent_mae_liters": choice["hw_mae_liters"],
+            "naive_recent_mae_liters": choice["naive_mae_liters"],
+            "mae_delta_liters": choice["mae_delta_liters"], "selection_basis": choice["selection_basis"],
+            "staging_liters": staging,
+            "limit_liters": limit, "shortfall_liters": shortfall,
+            "action": "需协调" if shortfall else "常规备水",
         })
     return table("staging_handover", "七日备水交班单", {
         "date": "值班日期", "weekday": "星期", "step": "预测提前天数", "hw_liters": "季节平滑预测（升）",
-        "naive_liters": "上周同日实测（升）", "staging_liters": "备水需求（整升）", "limit_liters": "早班上限（升）",
+        "naive_liters": "上周同日实测（升）", "selected_model": "选用模型键",
+        "selected_model_label": "选用模型", "selected_liters": "选用点预测（升）",
+        "eligible_pairs": "可计分预测对数", "used_pairs": "近四对取用对数",
+        "hw_recent_mae_liters": "季节平滑近四对 MAE（升）",
+        "naive_recent_mae_liters": "季节朴素近四对 MAE（升）",
+        "mae_delta_liters": "近四对 MAE 差值（升）", "selection_basis": "选模型依据",
+        "staging_liters": "备水需求（整升）", "limit_liters": "早班上限（升）",
         "shortfall_liters": "待协调差额（升）", "action": "交班安排",
+    }, rows)
+
+
+def model_choices(choices: list[dict]) -> dict:
+    return table("model_selection", "各提前天数模型选择依据", {
+        "step": "预测提前天数", "selected_model": "选用模型键", "selected_model_label": "选用模型",
+        "eligible_pairs": "可计分预测对数", "used_pairs": "近四对取用对数",
+        "hw_mae_liters": "季节平滑近四对 MAE（升）", "naive_mae_liters": "季节朴素近四对 MAE（升）",
+        "mae_delta_liters": "近四对 MAE 差值（升）", "selection_basis": "选模型依据",
+        "pair_target_dates": "取用预测的目标日期",
+    }, [
+        {**choice, "selected_model_label": MODEL_LABELS[choice["selected_model"]]} for choice in choices
+    ])
+
+
+def forecast_ledger(rows: list[dict]) -> dict:
+    return table("forecast_ledger", "签发预测计分台账", {
+        "origin_date": "签发起点（最后一条可见日期）", "target_date": "目标日期", "step": "预测提前天数",
+        "run_id": "签发行 ID", "issued_at": "签发时间", "score_status": "计分状态",
+        "exclude_reason": "不计分原因", "actual_liters": "首条实测（升）",
+        "hw_liters": "季节平滑预测（升）", "naive_liters": "季节朴素预测（升）",
+        "hw_error_liters": "季节平滑有符号误差（升）", "naive_error_liters": "季节朴素有符号误差（升）",
     }, rows)
 
 

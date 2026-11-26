@@ -6,7 +6,9 @@
 |---|---|
 | 晨间补水台账 | 导入 UTF-8 CSV，校验日期连续性与实测、留出、待预测区段，保存输入快照 |
 | 季节平滑配置 | 设置水平、趋势、季节系数与早班备水上限，异步执行预测和滚动回测 |
-| 七日备水交班单 | 查看点预测、整升需求、备水差额、误差与起点明细，复核通过后导出 CSV |
+| 每日模型选择 | 各提前天数取近四对已对上实测的预测比 MAE，打平或不足四对沿用季节平滑，依据随单冻结 |
+| 七日备水交班单 | 查看双方预测、选用模型与依据、整升需求、备水差额、误差与起点明细，复核通过后导出 CSV |
+| 签发计分台账 | 只给先签发后到实测的预测计分；同起点并发只认首份，重跑留底但不重复计分 |
 | 早班交班复核 | 记录签核决定和意见，保留运行审计 |
 
 ## 启动
@@ -35,9 +37,13 @@ docker compose exec -T backend python -m scripts.seed_demo
 | `POST /api/datasets` | 提交 `name` 和完整的 `csv` 文本，得到 `id` 和快照摘要 |
 | `GET /api/datasets/{id}` | 检查日期、区段和实测补水量，可用 `offset` 与 `limit` 分页 |
 | `POST /api/runs` | 提交 `dataset_id`、`label` 和 `settings`，空参数对象采用默认配置 |
-| `GET /api/runs/{id}` | 等待 `completed`，查看 `result` 的交班单、回测及拟合截点 |
+| `GET /api/runs/{id}` | 等待 `completed`，查看 `result` 的交班单、模型选择依据、签发台账、回测及拟合截点 |
 | `POST /api/runs/{id}/review` | 复核负责人提交 `decision` 和 `note`，批准值为 `approved` |
-| `GET /api/runs/{id}/export/staging_handover` | 下载批准后的七日备水交班单，其他表使用相应结果键 |
+| `GET /api/runs/{id}/export/staging_handover` | 下载批准后的七日备水交班单，其他表使用相应结果键（含 `model_selection`、`forecast_ledger`） |
+
+### 模型选择口径
+
+两个模型的预测在每条运行里同时留底。第 1–7 个提前天数各自独立取目标日最近的四对已对上实测的预测比 MAE，更低者入选；打平或不足四对沿用季节平滑（Holt–Winters）。只有先签发、后收到目标日首条实测的预测可以计分；同一签发起点并发签发只认首份（同刻取运行 ID 最小者），重跑标记为 `excluded` 且不重复计分。待签的单按签发时已有的实测选模型；已签运行的选用模型与依据冻结在结果中，下载时保持原样。详见 [业务说明](BUSINESS.md)。
 
 从项目根目录生成可直接导入的完整演示 CSV。它与固定 seed 使用同一套数据。
 

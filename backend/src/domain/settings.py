@@ -20,6 +20,8 @@ SPEC = {
         "datasets": "晨间补水台账",
         "runs": "季节平滑配置",
         "results": "七日备水交班单",
+        "model_selection": "每日模型选择与近四对 MAE 依据",
+        "forecast_ledger": "签发预测计分台账",
         "reviews": "早班交班复核",
     },
     "limitation": "输出为单池七日点预测。降雨、回水设备检修、临时活动及读数漏录需由值班人员单独核查。",
